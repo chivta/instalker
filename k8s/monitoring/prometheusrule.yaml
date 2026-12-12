@@ -1,0 +1,42 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: instalker
+  namespace: instalker
+  labels:
+    app: instalker
+spec:
+  groups:
+    - name: instalker
+      rules:
+        - alert: InstalkerNoSuccessfulPoll
+          expr: |
+            time() - max(poller_last_success_timestamp_seconds{namespace="instalker"}) > 216000
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "instalker: немає успішного опитування Instagram"
+            description: "Жодного успішного опитування за останні 60 годин (3 інтервали по 20 годин зі schedule.toml). Instagram, імовірно, мовчки блокує сесію."
+        - alert: InstalkerPollFailuresHigh
+          expr: |
+            sum(rate(poller_polls_total{namespace="instalker", outcome="error"}[1h]))
+              / sum(rate(poller_polls_total{namespace="instalker"}[1h])) > 0.5
+            and sum(increase(poller_polls_total{namespace="instalker"}[1h])) >= 2
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "instalker: опитування Instagram часто падають"
+            description: "Понад 50% опитувань instalker завершуються помилкою за останню годину."
+        - alert: InstalkerHandlerErrorsHigh
+          expr: |
+            sum(rate(bot_updates_total{namespace="instalker", outcome="error"}[15m]))
+              / sum(rate(bot_updates_total{namespace="instalker"}[15m])) > 0.2
+            and sum(increase(bot_updates_total{namespace="instalker"}[15m])) >= 5
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "instalker: багато помилок в обробниках"
+            description: "Понад 20% команд instalker завершуються помилкою за останні 15 хвилин."
