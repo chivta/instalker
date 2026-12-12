@@ -127,6 +127,7 @@ func New(insta instagramClient, repo mediaRepo, sender sender, auth reauthentica
 // inside the configured window.
 func (p *Poller) Run(ctx context.Context) error {
 	log.Info().Str("window", p.plan.Window()).Msg("polling on schedule")
+	metrics.SetLastSuccess(time.Now())
 
 	for {
 		p.tick(ctx, time.Now())
@@ -174,7 +175,9 @@ func (p *Poller) tick(ctx context.Context, now time.Time) {
 		}
 		polled++
 
+		start := time.Now()
 		err := p.pollTarget(ctx, target, due, now)
+		metrics.ObservePoll(start, err)
 		if err != nil {
 			log.Error().Err(err).Str("target", target.Username).Msg("poll failed for target")
 
@@ -186,7 +189,6 @@ func (p *Poller) tick(ctx context.Context, now time.Time) {
 	}
 
 	p.reportStall(ctx)
-	metrics.IncPollCycle()
 }
 
 // due reports which feeds of a target should be fetched now.
@@ -393,7 +395,7 @@ func (p *Poller) pollTarget(ctx context.Context, target domain.User, due []domai
 				log.Error().Err(err).Str("target", target.Username).Str("media_id", m.ID).Msg("failed to deliver media")
 				continue
 			}
-			metrics.IncMediaDelivered()
+			metrics.IncItemPosted()
 			log.Info().Str("target", target.Username).Str("kind", string(m.Kind)).Str("media_id", m.ID).Msg("delivered media")
 			sleep(ctx, sendDelay)
 		}

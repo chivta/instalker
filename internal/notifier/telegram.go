@@ -11,6 +11,7 @@ import (
 	tele "gopkg.in/telebot.v4"
 
 	"github.com/arvlas/instalker/internal/domain"
+	"github.com/arvlas/instalker/internal/metrics"
 )
 
 const (
@@ -46,6 +47,8 @@ func NewTelegram(token string, chatID int64, apiURL string) (*Telegram, error) {
 	if err != nil {
 		return nil, fmt.Errorf("create telegram bot: %w", err)
 	}
+
+	bot.Use(observe)
 
 	return &Telegram{bot: bot, chat: &tele.Chat{ID: chatID}}, nil
 }
@@ -188,6 +191,24 @@ func (t *Telegram) Run(ctx context.Context) error {
 	log.Info().Msg("telegram command listener stopped")
 
 	return nil
+}
+
+// observe records every handled command, labelled by its name. Only registered
+// commands reach a handler, so the label stays low-cardinality.
+func observe(next tele.HandlerFunc) tele.HandlerFunc {
+	return func(c tele.Context) error {
+		start := time.Now()
+		err := next(c)
+		metrics.ObserveUpdate(commandName(c.Text()), start, err)
+
+		return err
+	}
+}
+
+func commandName(text string) string {
+	name, _, _ := strings.Cut(strings.Fields(text)[0], "@")
+
+	return name
 }
 
 func formatProbe(probe domain.Probe) string {
